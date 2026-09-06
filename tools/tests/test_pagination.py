@@ -65,7 +65,12 @@ def build(hyphenate):
         # reserves it while wrapping, so pagination has to know about it here
         # or this harness measures a layout the device never produces.
         "STATUS_RESERVE_PX": 30,
-        "MAX_LINES_PER_PAGE": (128 - 0 - font.box_h) // (font.box_h + 0) + 1,
+        # The E290/Badger rule, mirroring load_reader_font(): the pitch is the
+        # font's ink height or box+leading, whichever is larger, and leading is
+        # -1 on these panels. Derived rather than written down so this harness
+        # cannot drift from the device it claims to be paginating for.
+        "MAX_LINES_PER_PAGE": (128 - 2) // max(getattr(font, "ink_h", 0) or font.box_h,
+                                               font.box_h - 1),
         "SPACE_WIDTH": measure(" "),
         "hyphenate_ok": hyphenate,
         "hyphenator": hyphenator,

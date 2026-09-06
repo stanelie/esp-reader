@@ -413,11 +413,14 @@ PANELS = {
         # so there is no enable line to raise first.
         "adc_ctrl": None,
         "battery": "GPIO29",          # VBAT_SENSE, RP2040's own 3:1 VSYS divider
-        # Zero, like the E290: same 128px panel, and the glyph box already carries
-        # the room a line needs. A leading of 1 pushed the pitch to 15 and cost
-        # the ninth line - the default font's ink is exactly 14 rows tall, so 14
-        # is both the tightest safe pitch and the one that fits nine.
-        "leading": 0,
+        # -1: ask for one row tighter than the glyph box. Literata's box is 15
+        # with 14 rows of ink, so this lands on 14 - exactly its ink, the
+        # tightest pitch two lines can sit at without touching - and fits a
+        # ninth line on a 128px panel where 15 fitted eight. load_reader_font()
+        # floors the pitch at each font's own ink height, so the fonts with no
+        # spare row (open-sans, both large Literatas) ignore this and keep
+        # their current spacing rather than losing ink to it.
+        "leading": -1,
         "page_margin": 0,
         "buf_bytes": 16 * 296,
         "scratch_bytes": 37 * 128,
@@ -455,15 +458,15 @@ PANELS = {
         "led": "GPIO45",
         "adc_ctrl": "GPIO46",         # high connects VBAT to the divider
         "battery": "GPIO7",
-        # See the E213 entry for what these mean. One row tighter than the
-        # E213 on both counts, which is what fits a 9th line of Literata 12 on
-        # a panel only six rows taller, and what puts a capital on row 1 rather
-        # than row 2. For Literata 12 they reproduce the hand-tuned 14 and -6.
+        # See the E213 entry for what these mean, and the Badger's for why this
+        # is -1 rather than 0: same 296x128 panel, same arithmetic, a tenth of
+        # a millimetre tighter on the fonts that have a row spare and unchanged
+        # on the ones that do not.
         #
         # A slash on the first line of a page loses its top two rows at this
         # margin. That is the price of not leaving three blank rows above every
         # page, and / \ | are the only characters that pay it.
-        "leading": 0,
+        "leading": -1,
         "page_margin": 0,
         # Native 128x296 at 16 bytes/row; landscape 296x128 at 37. Both 4736.
         "buf_bytes": 16 * 296,
@@ -1002,6 +1005,8 @@ def to_font(text):
 reader_font = None
 font_path = None
 LINE_HEIGHT = 12          # the built-in 8x12 pitch, used only if no font loads
+GLYPH_BOX = 12            # the cell a glyph is drawn into; >= LINE_HEIGHT when
+                          # the pitch has been tightened onto the ink
 PAGE_TOP = 0
 MAX_LINES_PER_PAGE = (HEIGHT - 2) // LINE_HEIGHT
 PICKER_ROWS = MAX_LINES_PER_PAGE - 1
@@ -1208,12 +1213,36 @@ _FONT_NVM_MAGIC = 0xF2
 
 def load_reader_font(path):
     global reader_font, font_path, LINE_HEIGHT, PAGE_TOP
-    global MAX_LINES_PER_PAGE, PICKER_ROWS, SPACE_WIDTH
+    global MAX_LINES_PER_PAGE, PICKER_ROWS, SPACE_WIDTH, GLYPH_BOX
     try:
         f = PropFont(path, buf=_font_buf)
         reader_font = f
         font_path = path
-        LINE_HEIGHT = f.box_h + PANEL.get("leading", 0)
+        # Pitch follows the font's INK, not its box, with the panel's leading
+        # on top and the ink height as a hard floor.
+        #
+        #     A .pf box is the cell glyphs are stored in and usually carries a
+        #     spare row or two of padding; the ink is what is actually drawn.
+        #     Two consecutive lines collide only when the pitch drops below the
+        #     ink height - ink_top shifts both lines equally and cancels out -
+        #     so ink_h is exactly the tightest pitch that cannot overlap, and
+        #     anything above it is deliberate air.
+        #
+        #     Measured over the shipped fonts, the spare row is not uniform, so
+        #     a flat -1 on the panel would have clipped half of them:
+        #
+        #         literata        box 15  ink 14   1 spare
+        #         dejavu          box 13  ink 12   1 spare
+        #         open-sans       box 13  ink 13   none
+        #         literata-large  box 16  ink 16   none
+        #         literata-larger box 19  ink 19   none
+        #
+        #     Hence the floor rather than a bare subtraction: a panel asking for
+        #     -1 gets it from the fonts with a row to give, and is quietly
+        #     refused by the ones that would lose ink for it.
+        ink_h = getattr(f, "ink_h", 0) or f.box_h
+        LINE_HEIGHT = max(ink_h, f.box_h + PANEL.get("leading", 0))
+        GLYPH_BOX = f.box_h
         PAGE_TOP = PANEL.get("page_margin", 0)
         MAX_LINES_PER_PAGE = max(1, (HEIGHT - 2 - PAGE_TOP) // LINE_HEIGHT)
         PICKER_ROWS = max(1, MAX_LINES_PER_PAGE - 1)
@@ -1999,7 +2028,11 @@ def render_list(title, labels, sel, top, out=None, show_count=True):
         if idx == sel:
             # The highlight is exactly one line pitch tall and starts where the
             # text does, so the glyph box sits inside it by construction.
-            canvas.fill_rect(0, row_y, WIDTH, LINE_HEIGHT, 0)
+            # GLYPH_BOX, not LINE_HEIGHT: where the pitch has been tightened
+            # onto the ink the box is the taller of the two, and a bar only
+            # LINE_HEIGHT tall leaves the bottom row of descenders outside it,
+            # drawn white on white and so simply missing.
+            canvas.fill_rect(0, row_y, WIDTH, max(LINE_HEIGHT, GLYPH_BOX), 0)
             draw_text(canvas, label, PADDING_X, row_y, color=1)
         else:
             draw_text(canvas, label, PADDING_X, row_y, color=0)

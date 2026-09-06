@@ -122,28 +122,39 @@ path. The fold happens only in the font wrappers, never in the text pagination
 works on, because page offsets are byte positions and `...` is three characters
 where `…` was one.
 
-| font | glyph box | E290 | E213 |
-|---|---|---|---|
-| Literata (default) | 14 | 9 lines | 8 |
-| Open Sans | 13 | 9 lines | 8 |
-| Dejavu | 13 | 9 lines | 8 |
-| Literata Large | 16 | 7 lines | 7 |
-| Literata Larger | 19 | 6 lines | 6 |
+| font | box | ink | E290 / Badger | E213 |
+|---|---|---|---|---|
+| Literata (default) | 15 | 14 | 9 lines | 7 |
+| Open Sans | 13 | 13 | 9 lines | 8 |
+| Dejavu | 13 | 12 | 10 lines | 8 |
+| Literata Large | 16 | 16 | 7 lines | 7 |
+| Literata Larger | 19 | 19 | 6 lines | 6 |
 
 The layout is derived from the font rather than declared:
 
-    line pitch = the font's glyph box + the panel's `leading`
+    line pitch = max(the font's ink height, glyph box + the panel's `leading`)
     first line = the panel's `page_margin`
 
-A `.pf` glyph box already carries the room a line needs above and below its
-ink, so both numbers are small - 0 or 1 here.
+A `.pf` box is the cell a glyph is stored in; the **ink** is what is actually
+drawn, and the box usually carries a spare row of padding. Two lines collide
+only when the pitch falls below the ink height - `ink_top` shifts both lines
+equally and cancels out - so the ink height is the tightest pitch that cannot
+overlap, and it is the floor.
+
+That floor is what lets the 128px panels ask for `leading: -1` safely. Fonts
+with a spare row give it up and gain a line: Literata drops to a pitch of 14
+and fits nine where 15 fitted eight, Dejavu to 12 and fits ten. Fonts with no
+spare row - Open Sans and both large Literatas - are refused it and keep
+their spacing rather than lose ink for it. The E213 asks for `+1` and is
+unaffected.
 
 Changing font does not lose your place. The reader stores a byte offset, never
 a page number, so it repaginates from where you are. The choice lives in NVM
 and survives a flat battery.
 
 `tools/build_pf.py` makes a `.pf` from any TTF - size, threshold and weight are
-arguments. Aim for a glyph box of 13-14 rows to get 9 lines on the E290, and
+arguments. Aim for an ink height of 12-14 rows to get 9 or 10 lines on the
+E290 and Badger, and
 run `tools/tests/test_pf.py` afterwards.
 
 Build them with `tools/build_fonts.sh`, which records the exact arguments -
