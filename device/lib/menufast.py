@@ -48,6 +48,10 @@ def flip(R, buf, old_row, new_row, title, sel, total, show_count=True):
     rotate(R["_frame_scratch"], buf, epd.landscape_width, epd.landscape_height,
            epd.landscape_stride, epd.width, epd.height, epd.bytes_per_row,
            epd.rotation, 0, line_h, R.get("INVERT_OUTPUT", False))
+    # line_h for the band, because the drawn bar is exactly one pitch tall.
+    # It cannot be taller: the row below is never repainted, so any overlap
+    # would stay dark. render_list() aligns each label by the font's ink so
+    # one pitch still covers the whole glyph.
     for row in (old_row, new_row):
         xor_band(epd, buf, line_h * (row + 1), line_h)
     return True

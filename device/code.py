@@ -1007,6 +1007,7 @@ font_path = None
 LINE_HEIGHT = 12          # the built-in 8x12 pitch, used only if no font loads
 GLYPH_BOX = 12            # the cell a glyph is drawn into; >= LINE_HEIGHT when
                           # the pitch has been tightened onto the ink
+INK_TOP = 0               # ink offset inside the glyph box; see load_reader_font()
 PAGE_TOP = 0
 MAX_LINES_PER_PAGE = (HEIGHT - 2) // LINE_HEIGHT
 PICKER_ROWS = MAX_LINES_PER_PAGE - 1
@@ -1213,7 +1214,7 @@ _FONT_NVM_MAGIC = 0xF2
 
 def load_reader_font(path):
     global reader_font, font_path, LINE_HEIGHT, PAGE_TOP
-    global MAX_LINES_PER_PAGE, PICKER_ROWS, SPACE_WIDTH, GLYPH_BOX
+    global MAX_LINES_PER_PAGE, PICKER_ROWS, SPACE_WIDTH, GLYPH_BOX, INK_TOP
     try:
         f = PropFont(path, buf=_font_buf)
         reader_font = f
@@ -1243,6 +1244,11 @@ def load_reader_font(path):
         ink_h = getattr(f, "ink_h", 0) or f.box_h
         LINE_HEIGHT = max(ink_h, f.box_h + PANEL.get("leading", 0))
         GLYPH_BOX = f.box_h
+        # How far a glyph's ink sits below the top of its box. The picker
+        # subtracts it so a row's INK, not its box, starts at the row top -
+        # which is what lets the highlight bar be exactly one pitch tall and
+        # still contain the whole glyph, descenders included.
+        INK_TOP = getattr(f, "ink_top", 0) or 0
         PAGE_TOP = PANEL.get("page_margin", 0)
         MAX_LINES_PER_PAGE = max(1, (HEIGHT - 2 - PAGE_TOP) // LINE_HEIGHT)
         PICKER_ROWS = max(1, MAX_LINES_PER_PAGE - 1)
@@ -1350,7 +1356,7 @@ keys = None
 KEY_NEXT = 0
 KEY_BACK = 1  # BOOT button, kept as an optional shortcut for "previous page"
 LONG_PRESS_MS = 400    # hold this long: open the picker, or select in it
-SLEEP_HOLD_MS = 1200   # keep holding: sleep instead of opening the picker
+SLEEP_HOLD_MS = 3000   # keep holding: sleep instead of opening the picker
 DOUBLE_TAP_MS = 350    # a second tap this soon after the first means "back"
 _stashed_press = None
 
@@ -2034,17 +2040,23 @@ def render_list(title, labels, sel, top, out=None, show_count=True):
             break
         row_y = LINE_HEIGHT * (row + 1)
         label = fit_text(labels[idx], MAX_LINE_WIDTH_PX - 4)
+        # Positioned by the glyph's INK rather than its box, which is a
+        # per-font number: Literata keeps its ink one row down inside a 15-row
+        # box, Dejavu and Open Sans start at the very top. Read from whichever
+        # font is loaded, so switching font re-aligns the picker with it.
+        text_y = row_y - INK_TOP
         if idx == sel:
-            # The highlight is exactly one line pitch tall and starts where the
-            # text does, so the glyph box sits inside it by construction.
-            # GLYPH_BOX, not LINE_HEIGHT: where the pitch has been tightened
-            # onto the ink the box is the taller of the two, and a bar only
-            # LINE_HEIGHT tall leaves the bottom row of descenders outside it,
-            # drawn white on white and so simply missing.
-            canvas.fill_rect(0, row_y, WIDTH, max(LINE_HEIGHT, GLYPH_BOX), 0)
-            draw_text(canvas, label, PADDING_X, row_y, color=1)
+            # Exactly one pitch tall, never more. A taller bar runs into the
+            # row beneath, and nothing ever repaints that row's background -
+            # the next label is drawn over it in black, which leaves the
+            # overlap dark for good and reads as a line under the row. The
+            # ink alignment above is what makes one pitch enough to cover the
+            # whole glyph, descenders included: pitch is floored at the ink
+            # height, so ink that starts at the row top always ends inside it.
+            canvas.fill_rect(0, row_y, WIDTH, LINE_HEIGHT, 0)
+            draw_text(canvas, label, PADDING_X, text_y, color=1)
         else:
-            draw_text(canvas, label, PADDING_X, row_y, color=0)
+            draw_text(canvas, label, PADDING_X, text_y, color=0)
     return end_frame(out)
 
 
