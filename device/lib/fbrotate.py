@@ -51,13 +51,32 @@ def rotate(src, dst, land_w, land_h, land_stride, nat_w, nat_h, nat_stride,
             dst[i] = blank
     elif rotation == 3:
         # One landscape row is one bit position inside a fixed byte column, so
-        # a band of rows is a few whole columns across every native row.
-        c0 = y0 >> 3
-        c1 = ((y1 - 1) >> 3) + 1
+        # a band of rows is a few BITS across every native row - not a few
+        # whole bytes.
+        #
+        #     Clearing whole columns was wrong whenever the band edge fell
+        #     mid-byte, which is whenever the row pitch is not a multiple of 8:
+        #     a header band of rows 0-11 spans columns 0 and 1, and blanking
+        #     column 1 outright also wiped rows 12-15, which belong to the row
+        #     underneath. The caller then XORed that row's highlight over the
+        #     wreckage and the cleared rows came back black, as a bar across
+        #     the top of the first list entry. Same shape at every pitch, only
+        #     the number of lost rows changing: 1 at a pitch of 15, 2 at 14,
+        #     4 at 12.
+        #
+        #     xor_band() in menufast.py has always masked for exactly this
+        #     reason, and says so; this is the same arithmetic on the clear.
+        masks = {}
+        for yy in range(y0, y1):
+            c = yy >> 3
+            masks[c] = masks.get(c, 0) | (0x80 >> (yy & 7))
         for r in range(nat_h):
             base = r * nat_stride
-            for c in range(c0, c1):
-                dst[base + c] = blank
+            for c in masks:
+                if blank:
+                    dst[base + c] |= masks[c]
+                else:
+                    dst[base + c] &= ~masks[c] & 0xFF
     else:
         # A band is only mapped for rotation 3. Clearing the whole destination
         # and then filling one band would wipe the screen and put a single
