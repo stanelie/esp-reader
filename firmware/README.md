@@ -1,13 +1,19 @@
 # Firmware
 
-Both boards run CircuitPython with one patch applied: an opt-in real light
-sleep. Everything needed to reproduce that is here.
+All three boards run CircuitPython with patches applied: an opt-in real light
+sleep on each chip, and a faster boot on the RP2040. Everything needed to
+reproduce them is here.
 
 ```
-install.sh          symlink both boards into a checkout, apply the patch, report drift
-boards/             the two board definitions
-patches/            the CircuitPython change
+install.sh          symlink the boards into a checkout, apply the patches, report drift
+boards/             all three board definitions
+patches/            the CircuitPython changes
 ```
+
+`boards/` is the only copy of `pimoroni_badger2040_stan` that exists. It was
+carried for months as untracked files inside one CircuitPython working tree,
+where `git clean -fd` would have removed it without asking and nothing would
+have said what was lost. The checkout gets a symlink; the files live here.
 
 Ready-to-flash images live on the [Releases page](https://github.com/stanelie/esp-reader/releases)
 now, not in this tree - a merged image is ~1.9 MB and doesn't diff, so it has
@@ -148,11 +154,12 @@ It came from the Badger reader this project's hyphenation and `.pf` font
 code was ported from, where it was carried as
 `firmware/firmware_patches/crt0.S` — a whole-file copy rather than a diff.
 
-**Why it is written down here.** It modifies a git *submodule*, so it is
-not covered by `install.sh`, and `make fetch-port-submodules`, a fresh
-clone or any `git submodule update` silently reverts it. The result builds,
-boots, reports the right version and is merely slower — the same class of
-silent loss as an ESP define landing in the wrong file. Check for it with:
+**Why it is written down here.** It modifies a git *submodule*, so
+`make fetch-port-submodules`, a fresh clone or any `git submodule update`
+silently reverts it. The result builds, boots, reports the right version and
+is merely slower — the same class of silent loss as an ESP define landing in
+the wrong file. `install.sh` applies it and reports on it, but a submodule
+update after that will undo it again, so check with:
 
 ```bash
 git -C ~/circuitpython/ports/raspberrypi/sdk diff --stat -- \

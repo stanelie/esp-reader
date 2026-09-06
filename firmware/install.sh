@@ -71,9 +71,86 @@ else
     fi
 fi
 
+# --- Badger 2040 / RP2040 -------------------------------------------------
+# Same reasoning as above, with one difference that matters: this board is
+# not tracked by the CircuitPython checkout at all. It was carried for months
+# as loose untracked files in one working tree, which a `git clean -fd` would
+# have deleted without asking. It lives here now, and the checkout only ever
+# gets a symlink.
+RP_BOARDS_DIR="$CP/ports/raspberrypi/boards"
+RP_BOARD="pimoroni_badger2040_stan"
+RP_PATCH="$HERE/patches/0002-rp2-real-light-sleep.patch"
+ROSC_PATCH="$HERE/patches/0003-rp2-rosc-quickboot.patch"
+
+echo
+if [ ! -d "$RP_BOARDS_DIR" ]; then
+    echo "raspberrypi port not present in $CP; skipping the Badger."
+else
+    target="$RP_BOARDS_DIR/$RP_BOARD"
+    if [ -L "$target" ]; then
+        current="$(readlink "$target")"
+        if [ "$current" != "$HERE/boards/$RP_BOARD" ]; then
+            ln -sfn "$HERE/boards/$RP_BOARD" "$target"
+            echo "re-pointed: $RP_BOARD (was $current)"
+        else
+            echo "already linked: $RP_BOARD"
+        fi
+    elif [ -e "$target" ]; then
+        # Very likely the original untracked copy. Do not clobber it - it may
+        # be the only one in existence.
+        if diff -rq "$target" "$HERE/boards/$RP_BOARD" >/dev/null 2>&1; then
+            echo "note: $target is a real directory identical to ours."
+            echo "      rm -rf it and re-run to switch to the symlink."
+        else
+            echo "error: $target exists, is not a symlink, and DIFFERS from" >&2
+            echo "       $HERE/boards/$RP_BOARD -- refusing to touch it." >&2
+            echo "       Diff them before deciding which one is current." >&2
+        fi
+    else
+        ln -s "$HERE/boards/$RP_BOARD" "$target"
+        echo "linked: $RP_BOARD"
+    fi
+
+    if grep -q "CIRCUITPY_RP2_REAL_LIGHT_SLEEP" \
+        "$CP/ports/raspberrypi/common-hal/alarm/__init__.c" 2>/dev/null; then
+        echo "rp2 light-sleep patch: applied"
+    else
+        echo "rp2 light-sleep patch: applying..."
+        if (cd "$CP" && patch -p1 < "$RP_PATCH"); then
+            echo "rp2 light-sleep patch: applied"
+        else
+            echo "rp2 light-sleep patch: FAILED -- the Badger will build and" >&2
+            echo "  run, resting at ~16 mA instead of ~2 mA." >&2
+        fi
+    fi
+
+    # This one goes inside the SDK submodule, so no amount of care in the
+    # CircuitPython tree protects it: fetch-port-submodules or any submodule
+    # update reverts it silently, and the result builds, boots, reports the
+    # right version and is merely slower to wake.
+    SDK="$CP/ports/raspberrypi/sdk"
+    if grep -q "Increase ROSC frequency" \
+        "$SDK/src/rp2_common/pico_crt0/crt0.S" 2>/dev/null; then
+        echo "rosc quickboot patch: applied"
+    elif [ -d "$SDK" ]; then
+        echo "rosc quickboot patch: applying..."
+        if (cd "$SDK" && patch -p1 < "$ROSC_PATCH"); then
+            echo "rosc quickboot patch: applied"
+        else
+            echo "rosc quickboot patch: FAILED -- boots are slower, nothing" >&2
+            echo "  else changes, which is why it is easy not to notice." >&2
+        fi
+    fi
+fi
+
 echo
 echo "forked from upstream $(cat "$HERE/.upstream-base" 2>/dev/null || echo '?')"
 echo "build with:"
 echo "  cd $CP/ports/espressif && . ./esp-idf/export.sh"
 echo "  make BOARD=heltec_vision_master_e213 -j\$(nproc)"
 echo "  make BOARD=heltec_vision_master_e290_lightsleep -j\$(nproc)"
+echo
+echo "  # Badger: needs GCC 14+ and the build venv for cascadetoml"
+echo "  cd $CP && source venv/bin/activate"
+echo "  export PATH=/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin:\$PATH"
+echo "  cd ports/raspberrypi && make BOARD=$RP_BOARD -j\$(nproc)"
