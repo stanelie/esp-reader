@@ -1,0 +1,32 @@
+diff --git a/src/rp2_common/pico_crt0/crt0.S b/src/rp2_common/pico_crt0/crt0.S
+index ea3b99a..03350ca 100644
+--- a/src/rp2_common/pico_crt0/crt0.S
++++ b/src/rp2_common/pico_crt0/crt0.S
+@@ -14,6 +14,8 @@
+ #include "pico/binary_info/defs.h"
+ #include "boot/picobin.h"
+ #include "pico/bootrom.h"
++#include "hardware/regs/resets.h"
++#include "hardware/regs/rosc.h"
+ 
+ // PICO_CONFIG: PICO_CRT0_NEAR_CALLS, Whether calls from crt0 into the binary are near (<16M away) - ignored for PICO_COPY_TO_RAM, default=0, type=bool, group=pico_crt0
+ #ifndef PICO_CRT0_NEAR_CALLS
+@@ -452,11 +454,18 @@ _reset_handler:
+     cbz r0, 1f
+ #endif
+ hold_non_core0_in_bootrom:
++
+     // Send back to the ROM to wait for core 0 to launch it.
+     ldr r0, =BOOTROM_VTABLE_OFFSET
+     b _enter_vtable_in_r0
+ 1:
+ 
++    // Increase ROSC frequency to ~48MHz (range 14.4 - 96)
++    // Speeds up memory zero init and preinit phases.
++    ldr r0, =(ROSC_BASE + ROSC_DIV_OFFSET)
++    ldr r1, =0xaa2
++    str r1, [r0]
++
+ #if !PICO_RP2040 && PICO_EMBED_XIP_SETUP && !PICO_NO_FLASH
+     // Execute boot2 on the core 0 stack (it also gets copied into BOOTRAM due
+     // to inclusion in the data copy table below). Note the reference

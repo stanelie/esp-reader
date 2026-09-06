@@ -126,6 +126,47 @@ Opt-in per board, like the ESP one:
 `#define CIRCUITPY_RP2_REAL_LIGHT_SLEEP (1)` in `mpconfigboard.h` — the
 header, not the `.mk`, for the reason given below.
 
+### The second RP2040 patch: ROSC quickboot
+
+`patches/0003-rp2-rosc-quickboot.patch` is nine lines in the SDK's
+`crt0.S`, and it is **not** applied to the CircuitPython tree — it goes
+inside the SDK submodule:
+
+```bash
+cd ~/circuitpython/ports/raspberrypi/sdk
+git apply ../../../firmware/patches/0003-rp2-rosc-quickboot.patch
+```
+
+The RP2040 comes out of reset running from its ring oscillator, and stays
+on it until `clocks_init()` switches to the crystal and PLLs. Everything
+before that — copying `.data` out of flash, zeroing `.bss`, preinit — runs
+at the ROSC default of roughly 6 MHz. The patch writes `0xaa2` to
+`ROSC_DIV` in `_reset_handler`, taking ROSC to about 48 MHz, so that whole
+pre-`main()` phase runs ~8x faster.
+
+It came from the Badger reader this project's hyphenation and `.pf` font
+code was ported from, where it was carried as
+`firmware/firmware_patches/crt0.S` — a whole-file copy rather than a diff.
+
+**Why it is written down here.** It modifies a git *submodule*, so it is
+not covered by `install.sh`, and `make fetch-port-submodules`, a fresh
+clone or any `git submodule update` silently reverts it. The result builds,
+boots, reports the right version and is merely slower — the same class of
+silent loss as an ESP define landing in the wrong file. Check for it with:
+
+```bash
+git -C ~/circuitpython/ports/raspberrypi/sdk diff --stat -- \
+  src/rp2_common/pico_crt0/crt0.S
+```
+
+One changed file with 9 insertions means it is applied. Nothing means it is
+not, and the next Badger build will be slower to wake for no visible reason.
+
+Note there are two `crt0.S` in the SDK. The live one is
+`pico_crt0/crt0.S`; `pico_standard_link/crt0.S` is the older layout, and a
+stray `startup_overclock.patch` beside it targets that older path. Applying
+it there does nothing on this SDK.
+
 ```bash
 cd ~/circuitpython && source venv/bin/activate
 export PATH=/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin:$PATH
