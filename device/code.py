@@ -1281,6 +1281,15 @@ if FONTS:
             if load_reader_font(p):
                 _font_index = i
                 break
+    # The layout every page is built on, in one line. It is derived from the
+    # font's metrics and the panel's leading rather than declared anywhere, so
+    # when a page looks wrong this says whether the geometry or the text is at
+    # fault - and it is the only place the pitch-vs-box distinction is visible
+    # without a ruler on the glass.
+    log_step("Font %s: box %d, ink %d, pitch %d, %d lines/page"
+             % (font_path.rsplit("/", 1)[-1], reader_font.box_h,
+                getattr(reader_font, "ink_h", 0) or reader_font.box_h,
+                LINE_HEIGHT, MAX_LINES_PER_PAGE))
 else:
     log_step("No .pf fonts in /fonts")
 
