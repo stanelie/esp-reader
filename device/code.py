@@ -1473,7 +1473,11 @@ if current_file is None:
     elif library:
         current_file = library[0]
     else:
+        # Nothing on the drive. current_file stays a name rather than None so
+        # every path below keeps taking a string; the page renderer notices
+        # the file is missing and says so in words - see _missing_book_page().
         current_file = DEFAULT_BOOK
+        log_step("No books on the drive.")
 
 
 def file_size_of(path):
@@ -1652,12 +1656,55 @@ def read_page_stream(filename, start_offset):
 
                 next_offset = f.tell()
 
+    except OSError as e:
+        # A book that is not there is not a fault to report as one.
+        #
+        #     Two ways to arrive here and they want different words. An empty
+        #     drive is the first-run case - DEFAULT_BOOK is only ever a name to
+        #     fall back to, so a fresh install with no .txt on it was showing
+        #     "[Errno 2] No such file/directory: book.txt" for a file the user
+        #     had never had and could not be expected to recognise. And a book
+        #     deleted on purpose should not leave the reader complaining about
+        #     it: boot already prunes its resume slot and moves to another, so
+        #     this only shows when there is nothing else to move to.
+        #
+        #     Anything that is not a missing file still reports itself, because
+        #     a truncated or unreadable book is a real fault worth seeing.
+        if e.args and e.args[0] == 2:       # ENOENT
+            return _missing_book_page()
+        return [f"Error reading {filename}", str(e)], [False, False], start_offset
     except Exception as e:
         return [f"Error reading {filename}", str(e)], [False, False], start_offset
 
     if not lines:
         return ["[End of File]"], [False], next_offset
     return lines, wrapped, next_offset
+
+
+def _missing_book_page():
+    # (lines, wrapped, next_offset) for "there is nothing to read".
+    #
+    #     next_offset is 0 so the caller cannot paginate forward off the end of
+    #     a file that does not exist: get_page_lines() stops when the offset
+    #     stops advancing, which is exactly what this returns.
+    #
+    #     list_books() is guarded because this file's pagination is also run
+    #     off-device by tools/tests, where the reader's globals do not exist.
+    try:
+        convertible = list_epubs()
+    except Exception:
+        convertible = []
+    if convertible:
+        lines = ["No books yet.", "",
+                 "There is an EPUB here.",
+                 "Hold to open the library",
+                 "and pick it to convert."]
+    else:
+        lines = ["No books yet.", "",
+                 "Copy a .txt or .epub onto",
+                 "the CIRCUITPY drive,",
+                 "then reset."]
+    return lines, [False] * len(lines), 0
 
 
 def get_page_lines(page_idx):
