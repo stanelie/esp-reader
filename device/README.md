@@ -55,8 +55,23 @@ E213_GDEY0213B74 = True
 That swaps the E213's driver for `lib/ssd1680gdey0213b74.py` and changes nothing
 else: pins, rotation and buffer sizes are the stock panel's. Its partial refresh
 uses the waveform in the panel's own OTP (mode `0xF7` full, `0xFF` partial), so
-unlike the E290 driver it uploads no LUT. The front light is not driven by
-anything here — it has its own 6-pin FPC and needs a transistor on a spare GPIO.
+unlike the E290 driver it uploads no LUT.
+
+The FL11's front light is three white LEDs in parallel on its own 6-pin FPC:
+pins 1-2 anode, 5-6 cathode, 3-4 not connected (datasheet, page 7). They are
+lit at well under a milliamp, so a GPIO drives them directly through a
+resistor, no transistor:
+
+```
+GPIO17 --[ 2 kOhm ]-- FPC 1/2 (A+)      FPC 5/6 (K-) -- GND
+```
+
+`E213_FRONTLIGHT_PIN` names the GPIO (default `GPIO17`; `None` for a panel
+without a light). With it set, the menu gets a **Light: on/off** row after
+Fonts. The choice is kept in NVM (bytes 514-515) and restored at boot; the light
+is switched off on the way into deep sleep. Source the current from the GPIO
+rather than sinking it, so a floating pin - reset, deep sleep - leaves it dark.
+At 2 kOhm it draws about 0.3-0.4 mA; the resistor is the brightness control.
 
 ## Which board am I on
 

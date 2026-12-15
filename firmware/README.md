@@ -218,6 +218,14 @@ the timer is literally named `pretend_sleep_timer`. The patch reads
 The define **must** be in `mpconfigboard.h`. The espressif Makefile has no
 `CFLAGS_BOARD`, so putting it in `mpconfigboard.mk` is dropped silently.
 
+`patches/0004-light-sleep-hold-outputs.patch` applies on top of it. During
+`esp_light_sleep_start()` ESP-IDF switches every pad to its sleep
+configuration, a floating input, so an output the application drives - the
+E213 front light on GPIO17 - goes dark between page turns. The patch latches
+every claimed, GPIO-function output with `gpio_hold_en()` just before the
+sleep and releases it on wake. Flash, PSRAM and USB pads are not claimed GPIO
+outputs and are left alone; the wake buttons are inputs and stay free.
+
 ## Verifying a build really has it
 
 A dropped define produces a firmware that builds, boots, names itself and still

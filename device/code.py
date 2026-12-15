@@ -535,6 +535,10 @@ BOARD_OVERRIDE = None
 # driver changes. It cannot be detected from board_id, which is the same for
 # both, hence a flag. Ignored on every other board.
 E213_GDEY0213B74 = False
+# The FL11's front light, used only with the flag above: the GPIO driving its
+# anode (FPC pins 1-2) through a resistor, cathode (pins 5-6) to GND. Adds a
+# "Light" row to the menu. None for a panel without one.
+E213_FRONTLIGHT_PIN = "GPIO17"
 
 
 def _halt(msg):
@@ -580,6 +584,7 @@ def _select_board():
 BOARD_KEY, PANEL_KEY, REAL_LIGHT_SLEEP = _select_board()
 if PANEL_KEY == "e213" and E213_GDEY0213B74:
     PANELS["e213"]["driver"] = "ssd1680gdey0213b74"
+    PANELS["e213"]["frontlight"] = E213_FRONTLIGHT_PIN
 PANEL = PANELS[PANEL_KEY]
 CANVAS_ROTATION = PANEL["rotation"]
 
@@ -612,6 +617,17 @@ try:
         led.value = True
 except Exception:
     led = None
+
+# Front light, where the panel has one. Off until the saved choice is read
+# back further down; set_frontlight() is the only thing that drives it.
+frontlight = None
+try:
+    if PANEL.get("frontlight"):
+        frontlight = digitalio.DigitalInOut(_pin(PANEL["frontlight"]))
+        frontlight.direction = digitalio.Direction.OUTPUT
+        frontlight.value = False
+except Exception:
+    frontlight = None
 
 KEYS_ACTIVE_LOW = PANEL.get("keys_active_low", True)
 INVERT_OUTPUT = PANEL.get("invert_output", False)
@@ -789,6 +805,7 @@ ENABLE_EPUB = True
 BACK_ROW = "\x00__back__"      # sentinel picker rows, never filenames
 GOTO_ROW = "\x00__goto__"
 FONTS_ROW = "\x00__fonts__"
+LIGHT_ROW = "\x00__light__"
 GOTO_STEP = 5                 # percent per tap in the jump-to screen
 
 SPI_BAUDRATE = 4000000  # a partial refresh clocks out 2 x 4736 bytes; ~0.02 s here, ~0.75 s at the busio default
@@ -1288,6 +1305,35 @@ def load_font_choice():
         pass
     return 0
 
+
+# Front light on/off, two bytes past the font choice, same magic-byte scheme.
+_LIGHT_NVM_OFFSET = _FONT_NVM_OFFSET + 2
+_LIGHT_NVM_MAGIC = 0xF3
+_light_on = False
+
+
+def set_frontlight(on, save=False):
+    global _light_on
+    _light_on = bool(on)
+    if frontlight is not None:
+        frontlight.value = _light_on
+    if save:
+        try:
+            microcontroller.nvm[_LIGHT_NVM_OFFSET:_LIGHT_NVM_OFFSET + 2] = bytes(
+                (_LIGHT_NVM_MAGIC, 1 if _light_on else 0))
+        except Exception:
+            pass
+
+
+def load_frontlight():
+    try:
+        nvm = microcontroller.nvm
+        return nvm[_LIGHT_NVM_OFFSET] == _LIGHT_NVM_MAGIC and nvm[_LIGHT_NVM_OFFSET + 1] == 1
+    except Exception:
+        return False
+
+
+set_frontlight(load_frontlight())
 
 FONTS = list_fonts()
 _font_index = 0
@@ -2078,6 +2124,8 @@ def picker_label(name):
         return "Jump to…"
     if name == FONTS_ROW:
         return "Fonts…"
+    if name == LIGHT_ROW:
+        return "Light: on" if _light_on else "Light: off"
     if name.lower().endswith(".epub"):
         # Keep the extension here, unlike everywhere else. This row is not a
         # book yet - selecting it starts a conversion that takes a minute and
@@ -2272,11 +2320,13 @@ def run_picker():
     # just to check something) is closed again with a single tap of NEXT,
     # matching how doing nothing already leaves the book unchanged. Jump-to
     # and Fonts are one and two rows down.
+    # The Light row follows Fonts, and only where there is a light to switch.
+    rows = [FONTS_ROW, LIGHT_ROW] if frontlight is not None else [FONTS_ROW]
     if FILE_SIZE > 0:
-        names = [BACK_ROW, GOTO_ROW, FONTS_ROW] + names
+        names = [BACK_ROW, GOTO_ROW] + rows + names
         sel = 0
     else:
-        names = [FONTS_ROW] + names
+        names = rows + names
         sel = names.index(current_file) if current_file in names else 0
 
     labels = [picker_label(nm) for nm in names]
@@ -2622,6 +2672,9 @@ def enter_light_sleep():
     # possible and drain the wake press before the slow part.
     build_keys()
     drain_events()
+    # Re-assert in case the sleep let the pad go. Whether the light stays lit
+    # *during* light sleep depends on the firmware keeping GPIO17's level.
+    set_frontlight(_light_on)
 
     if not DISPLAY_SURVIVES_LIGHT_SLEEP:
         build_display()
@@ -2712,6 +2765,10 @@ def enter_deep_sleep():
         vbus_sense.deinit()
         vbus_sense = None
 
+    # Dark while off. Not saved: the choice comes back on the next wake.
+    if frontlight is not None:
+        frontlight.value = False
+
     keys.deinit()   # frees GPIO21/GPIO0 for the wake alarms below
 
     # The sleep screen went up while the button was still down (classify_hold
@@ -2737,6 +2794,10 @@ def open_picker():
     #     light-sleep wake path, so a long press behaves identically either way.
     chosen = run_picker()
     if chosen == BACK_ROW:
+        display_page(curr_buf)
+    elif chosen == LIGHT_ROW:
+        set_frontlight(not _light_on, save=True)
+        log_step("Front light %s" % ("on" if _light_on else "off"))
         display_page(curr_buf)
     elif chosen == FONTS_ROW:
         if run_fonts():

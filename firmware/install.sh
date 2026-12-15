@@ -71,6 +71,21 @@ else
     fi
 fi
 
+# Applies on top of 0001: holds claimed outputs (the E213 front light) across
+# light sleep, which otherwise turns every pad into a floating input.
+HOLD_PATCH="$HERE/patches/0004-light-sleep-hold-outputs.patch"
+if grep -q "_hold_output_pins" "$CP/ports/espressif/common-hal/alarm/__init__.c" 2>/dev/null; then
+    echo "light-sleep output-hold patch: applied"
+else
+    echo "light-sleep output-hold patch: applying..."
+    if (cd "$CP" && patch -p1 < "$HOLD_PATCH"); then
+        echo "light-sleep output-hold patch: applied"
+    else
+        echo "light-sleep output-hold patch: FAILED -- outputs such as the front" >&2
+        echo "  light will drop during light sleep." >&2
+    fi
+fi
+
 # --- Badger 2040 / RP2040 -------------------------------------------------
 # Same reasoning as above, with one difference that matters: this board is
 # not tracked by the CircuitPython checkout at all. It was carried for months
