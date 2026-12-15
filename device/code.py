@@ -529,6 +529,13 @@ BOARDS = {
 # panel at all.
 BOARD_OVERRIDE = None
 
+# Set True on an E213 whose stock LCMEN2R13EFC1 panel has been replaced with a
+# Good Display GDEY0213B74 (or its front-lit GDEY0213B74-FL11). Same pins, same
+# 250x122 geometry, same rotation - but an SSD1680 controller, so only the
+# driver changes. It cannot be detected from board_id, which is the same for
+# both, hence a flag. Ignored on every other board.
+E213_GDEY0213B74 = False
+
 
 def _halt(msg):
     # Refuse to run, as loudly as the hardware still allows.
@@ -571,6 +578,8 @@ def _select_board():
 
 
 BOARD_KEY, PANEL_KEY, REAL_LIGHT_SLEEP = _select_board()
+if PANEL_KEY == "e213" and E213_GDEY0213B74:
+    PANELS["e213"]["driver"] = "ssd1680gdey0213b74"
 PANEL = PANELS[PANEL_KEY]
 CANVAS_ROTATION = PANEL["rotation"]
 
@@ -650,6 +659,8 @@ from bookmarks import Bookmarks
 
 if PANEL["driver"] == "ssd1680e290":
     from ssd1680e290 import SSD1680E290 as PanelDriver
+elif PANEL["driver"] == "ssd1680gdey0213b74":
+    from ssd1680gdey0213b74 import SSD1680GDEY0213B74 as PanelDriver
 elif PANEL["driver"] == "uc8151badger":
     from uc8151badger import UC8151Badger as PanelDriver
 else:

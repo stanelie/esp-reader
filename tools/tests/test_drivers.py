@@ -61,6 +61,7 @@ def fake_digitalio():
 
 
 CASES = (("ssd1680e290", "SSD1680E290", 3, False),
+         ("ssd1680gdey0213b74", "SSD1680GDEY0213B74", 1, False),
          ("lcmen2r13efc1", "LCMEN2R13EFC1", 1, True),
          ("uc8151badger", "UC8151Badger", 3, True))
 

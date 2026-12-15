@@ -20,7 +20,7 @@ Releases page carries it ready to copy.
 device/            copy the CONTENTS of this to the CIRCUITPY drive
   code.py          the reader
   boot.py
-  lib/             both panel drivers, bookmarks, Adafruit deps
+  lib/             the panel drivers, bookmarks, Adafruit deps
   fonts/           subset Literata, PCF and BDF
 firmware/
   install.sh       symlink both boards into a CircuitPython checkout
@@ -101,6 +101,9 @@ cable is attached, which is what keeps a bad edit recoverable.
   the first page turn after every full refresh flashes.
 - The E290 panel's BUSY is asserted **high**; the E213's is asserted low.
   Getting it backwards fails silently as torn refreshes, not as an error.
+- An E213 refitted with a GDEY0213B74 panel (SSD1680, optionally front-lit)
+  runs the same code with `E213_GDEY0213B74 = True` in `code.py`; the board_id
+  cannot tell the two panels apart. See [`device/README.md`](device/README.md).
 - Vext is GPIO18 on both. It is GPIO21 on the *classic* Heltec WiFi LoRa 32
   boards, so that number is all over the forums — and on these boards GPIO21 is
   a button and a wake pin.

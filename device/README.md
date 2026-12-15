@@ -11,6 +11,7 @@ CIRCUITPY/
   lib/
     lcmen2r13efc1.py          E213 panel driver (UC8151-class)
     ssd1680e290.py            E290 panel driver (SSD1680)
+    ssd1680gdey0213b74.py     E213 with a replacement GDEY0213B74 panel (SSD1680)
     bookmarks.py              per-book reading positions in NVM
     hyphenator.py             Liang hyphenation (English)
     epub_xtract.py            EPUB -> text conversion
@@ -35,9 +36,27 @@ CIRCUITPY/
   YourBook.txt                any plain UTF-8 text file
 ```
 
-Both drivers ship. The unused one is never imported, so it costs drive space
-(~10 KB of ~11.7 MB free) and nothing else — and it means one folder is
-correct for either device.
+All the drivers ship. The unused ones are never imported, so they cost drive
+space (a few tens of KB of ~11.7 MB free) and nothing else — and it means one
+folder is correct for any device.
+
+### E213 with a replacement panel
+
+An E213 can be refitted with a Good Display **GDEY0213B74**, or the front-lit
+**GDEY0213B74-FL11**, in place of its stock LCMEN2R13EFC1. It plugs into the
+same 24-pin connector and is the same 250x122, but its controller is an SSD1680,
+which shares no commands with the stock panel's. The board_id is the same either
+way, so tell the reader with the flag near the top of `code.py`:
+
+```python
+E213_GDEY0213B74 = True
+```
+
+That swaps the E213's driver for `lib/ssd1680gdey0213b74.py` and changes nothing
+else: pins, rotation and buffer sizes are the stock panel's. Its partial refresh
+uses the waveform in the panel's own OTP (mode `0xF7` full, `0xFF` partial), so
+unlike the E290 driver it uploads no LUT. The front light is not driven by
+anything here — it has its own 6-pin FPC and needs a transistor on a spare GPIO.
 
 ## Which board am I on
 
@@ -215,6 +234,7 @@ Set `ENABLE_HYPHENATION = False` in `code.py` to turn it off, or delete
 | file | origin | licence |
 |---|---|---|
 | `lib/ssd1680e290.py` | original, **except** its partial-update LUT, transcribed from [GxEPD2](https://github.com/ZinggJM/GxEPD2) | GPL-3.0-or-later - the reason this repository is GPL |
+| `lib/ssd1680gdey0213b74.py` | derived from `lib/ssd1680e290.py`, without its LUT; command sequence after GxEPD2_213_GDEY0213B74 and Waveshare's 2in13 V4 driver | GPL-3.0-or-later |
 | `lib/lcmen2r13efc1.py` | ported from [todd-herbert/heltec-eink-modules](https://github.com/todd-herbert/heltec-eink-modules) | MIT |
 | `lib/hyphenator.py` | ported from the [Badger 2040 reader](https://github.com/stanelie/badger2040-ebook-reader); algorithm after Ned Batchelder's hyphenate.py | public domain |
 | `hyphen_en.bin` | Knuth-Liang patterns + ushyphmax (Gerard D.C. Kuiken) | public domain |
